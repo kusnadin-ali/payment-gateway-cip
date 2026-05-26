@@ -21,6 +21,10 @@ public class ResponseUtil<T> {
     @JsonIgnore
     private HttpStatus httpStatus;
 
+    public boolean isSuccess() {
+        return SUCCESS_CODE.equals(this.code);
+    }
+
     public static <T> ResponseUtil<T> success(T data) {
         return ResponseUtil.<T>builder()
                 .code(SUCCESS_CODE)

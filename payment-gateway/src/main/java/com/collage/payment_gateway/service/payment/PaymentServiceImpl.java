@@ -1,7 +1,11 @@
 package com.collage.payment_gateway.service.payment;
 
-import com.collage.payment_gateway.dto.CommonResponseDTO;
-import com.collage.payment_gateway.dto.PaymentRequest;
+import com.collage.payment_gateway.client.BillerAggregatorClient;
+import com.collage.payment_gateway.client.CoreBankClient;
+import com.collage.payment_gateway.constant.ApiConstant.ErrorResponseMessage;
+import com.collage.payment_gateway.constant.ApiConstant.ErrorCode;
+import com.collage.payment_gateway.dto.*;
+import com.collage.payment_gateway.enums.PaymentMethodType;
 import com.collage.payment_gateway.enums.TransactionStatus;
 import com.collage.payment_gateway.model.Transaction;
 import com.collage.payment_gateway.repository.TransactionRepository;
@@ -20,12 +24,14 @@ public class PaymentServiceImpl implements PaymentService {
 
     private final TransactionRepository transactionRepository;
     private final JdbcTemplate jdbcTemplate;
+    private final CoreBankClient coreBankClient;
+    private final BillerAggregatorClient billerAggregatorClient;
 
     @Override
     public ResponseUtil<CommonResponseDTO> processPayment(PaymentRequest paymentRequest) {
         Optional<Transaction> existing = transactionRepository.findByOrderId(paymentRequest.getOrderId());
         if (existing.isPresent()) {
-            log.error("Existing transaction with orderId={}", paymentRequest.getOrderId());
+            log.error("Duplicate transaction with orderId={}", paymentRequest.getOrderId());
             return ResponseUtil.error("Duplicate orderId: " + paymentRequest.getOrderId());
         }
 
@@ -44,14 +50,36 @@ public class PaymentServiceImpl implements PaymentService {
 
         transactionRepository.save(newTransaction);
 
-        log.info("Processing Get Balance from Core Banking for id={}", id);
-        log.info("Processing forward request to Biller Aggregator for id={}", id);
-
         CommonResponseDTO response = new CommonResponseDTO();
-        response.setTransactionId(id);
-        response.setOrderId(paymentRequest.getOrderId());
-        response.setStatus(TransactionStatus.PENDING.name());
-        response.setMessage("Payment submitted successfully");
+        response.setTransactionId(newTransaction.getId());
+        response.setOrderId(newTransaction.getOrderId());
+
+        try {
+            CorebankResponse corebankResponse = validateBalance(paymentRequest, newTransaction, response);
+
+            newTransaction.setCorebankReference(corebankResponse.getCorebankReference());
+            response.setCorebankReference(corebankResponse.getCorebankReference());
+            transactionRepository.save(newTransaction);
+
+            log.info("Core Bank debit successful for id={}, proceeding to Biller Aggregator", id);
+
+            // TODO: Forward request to Biller Aggregator
+
+            BillerResponse billerResponse = processPayBiller(paymentRequest, newTransaction, response);
+            newTransaction.setBillerReference(billerResponse.getBillerReference());
+            response.setBillerReference(billerResponse.getBillerReference());
+            transactionRepository.save(newTransaction);
+
+            log.info("Biller Aggregator pay successful for id={}", id);
+            response.setStatus(ErrorCode.SUCCESS);
+        } catch (RuntimeException e) {
+            if (response.getStatus() == null || response.getStatus().isEmpty()) {
+                response.setStatus(ErrorCode.FAILED);
+            }
+            return ResponseUtil.success(response);
+        }
+
+        //kirim response ke kafka
 
         return ResponseUtil.success(response);
     }
@@ -64,5 +92,61 @@ public class PaymentServiceImpl implements PaymentService {
     private String generateId() {
         Long seq = jdbcTemplate.queryForObject("SELECT nextval('transaction_seq')", Long.class);
         return "TX" + seq;
+    }
+
+    private CorebankResponse validateBalance(PaymentRequest paymentRequest, Transaction transaction, CommonResponseDTO response) {
+        log.info("Sending debit request to Core Bank for id={}, account={}, amount={}",
+                transaction.getId(), paymentRequest.getAccountNumber(), paymentRequest.getAmount());
+
+        CorebankRequest corebankRequest = new CorebankRequest();
+        corebankRequest.setAccount(paymentRequest.getAccountNumber());
+        corebankRequest.setAmount(paymentRequest.getAmount());
+
+        CorebankResponse corebankResponse = coreBankClient.debit(corebankRequest);
+
+        log.info("Received Core Bank response for id={}: status={}, reference={}",
+                transaction.getId(), corebankResponse.getStatus(), corebankResponse.getCorebankReference());
+
+        if (ErrorCode.CIRCUIT_OPEN.equals(corebankResponse.getStatus())) {
+            transaction.setStatus(TransactionStatus.FAILED);
+            transactionRepository.save(transaction);
+            log.error("Core Bank circuit breaker is open for id={}", transaction.getId());
+            response.setStatus(ErrorCode.FAILED);
+            response.setMessage("Core Bank circuit breaker is open");
+            throw new RuntimeException("Core Bank circuit breaker is open");
+        }
+
+        if (ErrorCode.FAILURE.equals(corebankResponse.getStatus())) {
+            transaction.setStatus(TransactionStatus.FAILED);
+            transactionRepository.save(transaction);
+            log.warn("Core Bank debit failed for id={} - insufficient balance", transaction.getId());
+            response.setStatus(ErrorCode.FAILED);
+            response.setMessage(ErrorResponseMessage.INSUFFICIENT_BALANCE);
+            throw new RuntimeException(ErrorResponseMessage.INSUFFICIENT_BALANCE);
+        }
+
+        return corebankResponse;
+    }
+
+    private BillerResponse processPayBiller(PaymentRequest paymentRequest,Transaction transaction, CommonResponseDTO response) {
+        log.info("Process pay request to Biller Aggregator for orderId={}, amount={}",
+                paymentRequest.getOrderId(), paymentRequest.getAmount());
+        BillerRequest billerRequest = new BillerRequest();
+        billerRequest.setAmount(paymentRequest.getAmount());
+        billerRequest.setPaymentMethod("VA");
+        billerRequest.setOrderId(paymentRequest.getOrderId());
+
+        BillerResponse billerResponse = billerAggregatorClient.pay(billerRequest);
+
+        if (ErrorCode.CIRCUIT_OPEN.equals(billerResponse.getStatus())) {
+            transaction.setStatus(TransactionStatus.FAILED);
+            transactionRepository.save(transaction);
+            log.error("Biller Aggregator circuit breaker is open for id={}", transaction.getId());
+            response.setStatus(ErrorCode.FAILED);
+            response.setMessage("Biller Aggregator circuit breaker is open");
+            throw new RuntimeException("Biller Aggregator circuit breaker is open");
+        }
+
+        return billerResponse;
     }
 }
