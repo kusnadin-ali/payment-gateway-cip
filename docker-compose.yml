@@ -5,11 +5,7 @@ networks:
     driver: bridge
 
 services:
-
-  # ─────────────────────────────────────────
   # Infrastructure
-  # ─────────────────────────────────────────
-
   postgres:
     image: postgres:15-alpine
     container_name: pg-payment-gateway
@@ -37,7 +33,6 @@ services:
     environment:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: 'broker,controller'
-      # PLAINTEXT = internal (container-to-container), PLAINTEXT_HOST = external (host machine)
       KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: 'CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT'
       KAFKA_LISTENERS: 'PLAINTEXT://0.0.0.0:29092,PLAINTEXT_HOST://0.0.0.0:9092,CONTROLLER://0.0.0.0:29093'
       KAFKA_ADVERTISED_LISTENERS: 'PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092'
@@ -52,10 +47,7 @@ services:
       CLUSTER_ID: 'MkU3OEVBNTcwNTJENDM2Qk'
     networks:
       - collega-network
-
-  # ─────────────────────────────────────────
   # Application Services
-  # ─────────────────────────────────────────
 
   core-banking:
     build:
@@ -85,7 +77,6 @@ services:
     ports:
       - "8080:8080"
     environment:
-      # Override localhost references to use Docker container names
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/db-payment-gateway
       SPRING_DATASOURCE_USERNAME: postgres
       SPRING_DATASOURCE_PASSWORD: inipass
