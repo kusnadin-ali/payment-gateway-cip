@@ -9,7 +9,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 @FeignClient(
         name = "biller",
         url = "${biller.base-url}",
-        fallback = CoreBankClientFallback.class
+        fallback = BillerAggregatorClientFallBack.class
 )
 public interface BillerAggregatorClient {
 

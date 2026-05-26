@@ -5,7 +5,7 @@ spring.jackson.default-property-inclusion=non_null
 # Database
 spring.datasource.url=jdbc:postgresql://localhost:5432/db-payment-gateway
 spring.datasource.username=postgres
-spring.datasource.password=inipass
+spring.datasource.password=password
 spring.datasource.driver-class-name=org.postgresql.Driver
 
 spring.liquibase.change-log=classpath:db/changelog/db.changelog-master.yaml
@@ -30,7 +30,9 @@ biller.base-url=http://localhost:8082
 biller.pay-path=/api/biller/pay
 
 # Enable circuit breaker for Feign clients
-feign.circuitbreaker.enabled=true
+spring.cloud.openfeign.circuitbreaker.enabled=true
+spring.cloud.openfeign.client.config.core-bank.connect-timeout=3000
+spring.cloud.openfeign.client.config.core-bank.read-timeout=5000
 
 # Resilience4j Circuit Breaker - Core Bank
 resilience4j.circuitbreaker.instances.core-bank.register-health-indicator=true

@@ -12,6 +12,7 @@ import com.collage.payment_gateway.repository.TransactionRepository;
 import com.collage.payment_gateway.util.ResponseUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
@@ -63,16 +64,16 @@ public class PaymentServiceImpl implements PaymentService {
 
             log.info("Core Bank debit successful for id={}, proceeding to Biller Aggregator", id);
 
-            // TODO: Forward request to Biller Aggregator
-
             BillerResponse billerResponse = processPayBiller(paymentRequest, newTransaction, response);
             newTransaction.setBillerReference(billerResponse.getBillerReference());
+            newTransaction.setStatus(TransactionStatus.SUCCESS);
             response.setBillerReference(billerResponse.getBillerReference());
             transactionRepository.save(newTransaction);
 
             log.info("Biller Aggregator pay successful for id={}", id);
             response.setStatus(ErrorCode.SUCCESS);
         } catch (RuntimeException e) {
+            log.error("Payment failed for id={}", id, e);
             if (response.getStatus() == null || response.getStatus().isEmpty()) {
                 response.setStatus(ErrorCode.FAILED);
             }
@@ -86,7 +87,18 @@ public class PaymentServiceImpl implements PaymentService {
 
     @Override
     public ResponseUtil<CommonResponseDTO> getTransactionStatus(String transactionId) {
-        return null;
+        Optional<Transaction> transaction = transactionRepository.findById(transactionId);
+        if (transaction.isPresent()) {
+            CommonResponseDTO response = new CommonResponseDTO();
+            response.setTransactionId(transaction.get().getId());
+            response.setOrderId(transaction.get().getOrderId());
+            response.setStatus(transaction.get().getStatus().toString());
+            response.setBillerReference(transaction.get().getBillerReference());
+            response.setCorebankReference(transaction.get().getCorebankReference());
+            return ResponseUtil.success(response);
+        }
+
+        return ResponseUtil.error(ErrorResponseMessage.TRANSACTION_NOT_FOUND, HttpStatus.NOT_FOUND);
     }
 
     private String generateId() {

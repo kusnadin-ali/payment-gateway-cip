@@ -11,7 +11,7 @@ public class CoreBankClientFallback implements CoreBankClient {
 
     @Override
     public CorebankResponse debit(CorebankRequest request) {
-        log.warn("Circuit breaker triggered for Core Bank debit. account={}, amount={}",
+        log.error("Circuit breaker triggered for Core Bank debit. account={}, amount={}",
                 request.getAccount(), request.getAmount());
         CorebankResponse fallback = new CorebankResponse();
         fallback.setStatus("CIRCUIT_OPEN");
