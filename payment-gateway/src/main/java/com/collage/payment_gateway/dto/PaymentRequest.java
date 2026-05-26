@@ -2,7 +2,6 @@ package com.collage.payment_gateway.dto;
 
 import com.collage.payment_gateway.constant.ApiConstant.ErrorResponseMessage;
 import com.collage.payment_gateway.enums.ChannelType;
-import com.collage.payment_gateway.enums.CurrencyType;
 import com.collage.payment_gateway.enums.PaymentMethodType;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.DecimalMin;
@@ -28,9 +27,8 @@ public class PaymentRequest {
     @Schema(example = "250000")
     BigDecimal amount;
 
-    @NotNull(message = ErrorResponseMessage.FIELD_IS_REQUIRED)
     @Schema(example = "IDR")
-    CurrencyType currency;
+    String currency;
 
     @NotNull(message = ErrorResponseMessage.FIELD_IS_REQUIRED)
     @Schema(example = "VIRTUAL_ACCOUNT")

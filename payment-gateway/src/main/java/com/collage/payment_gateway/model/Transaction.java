@@ -1,7 +1,6 @@
 package com.collage.payment_gateway.model;
 
 import com.collage.payment_gateway.enums.ChannelType;
-import com.collage.payment_gateway.enums.CurrencyType;
 import com.collage.payment_gateway.enums.PaymentMethodType;
 import com.collage.payment_gateway.enums.TransactionStatus;
 import jakarta.persistence.*;
@@ -9,6 +8,8 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -29,7 +30,8 @@ public class Transaction {
     private String orderId;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "channel", nullable = false, length = 50)
+    @JdbcTypeCode(SqlTypes.NAMED_ENUM)
+    @Column(name = "channel", nullable = false, columnDefinition = "channel_type")
     private ChannelType channel;
 
     @Column(name = "amount", nullable = false, precision = 19, scale = 2)
@@ -38,10 +40,9 @@ public class Transaction {
     @Column(name = "account", nullable = false, length = 100)
     private String account;
 
-    @Enumerated(EnumType.STRING)
     @Column(name = "currency", length = 10)
     @Builder.Default
-    private CurrencyType currency = CurrencyType.IDR;
+    private String currency = "IDR";
 
     @Enumerated(EnumType.STRING)
     @Column(name = "payment_method", length = 100)
