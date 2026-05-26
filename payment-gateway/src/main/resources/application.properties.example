@@ -5,7 +5,7 @@ spring.jackson.default-property-inclusion=non_null
 # Database
 spring.datasource.url=jdbc:postgresql://localhost:5432/db-payment-gateway
 spring.datasource.username=postgres
-spring.datasource.password=inipass
+spring.datasource.password=password
 spring.datasource.driver-class-name=org.postgresql.Driver
 
 spring.liquibase.change-log=classpath:db/changelog/db.changelog-master.yaml
@@ -20,3 +20,37 @@ springdoc.swagger-ui.path=/swagger-ui.html
 
 # JWT
 spring.security.oauth2.resourceserver.jwt.secret=my-super-secret-key-for-payment-gateway-app
+
+# Core Bank Feign Client
+corebank.base-url=http://localhost:8081
+corebank.debit-path=/api/corebank/debit
+
+# Biller Aggregator Feign Client
+biller.base-url=http://localhost:8082
+biller.pay-path=/api/biller/pay
+
+# Enable circuit breaker for Feign clients
+spring.cloud.openfeign.circuitbreaker.enabled=true
+spring.cloud.openfeign.client.config.core-bank.connect-timeout=3000
+spring.cloud.openfeign.client.config.core-bank.read-timeout=5000
+
+# Resilience4j Circuit Breaker - Core Bank
+resilience4j.circuitbreaker.instances.core-bank.register-health-indicator=true
+resilience4j.circuitbreaker.instances.core-bank.sliding-window-type=COUNT_BASED
+resilience4j.circuitbreaker.instances.core-bank.sliding-window-size=10
+resilience4j.circuitbreaker.instances.core-bank.failure-rate-threshold=50
+resilience4j.circuitbreaker.instances.core-bank.wait-duration-in-open-state=10s
+resilience4j.circuitbreaker.instances.core-bank.permitted-number-of-calls-in-half-open-state=3
+resilience4j.circuitbreaker.instances.core-bank.automatic-transition-from-open-to-half-open-enabled=true
+
+# Resilience4j Circuit Breaker - Core Bank
+resilience4j.circuitbreaker.instances.biller.register-health-indicator=true
+resilience4j.circuitbreaker.instances.biller.sliding-window-type=COUNT_BASED
+resilience4j.circuitbreaker.instances.biller.sliding-window-size=10
+resilience4j.circuitbreaker.instances.biller.failure-rate-threshold=50
+resilience4j.circuitbreaker.instances.biller.wait-duration-in-open-state=10s
+resilience4j.circuitbreaker.instances.biller.permitted-number-of-calls-in-half-open-state=3
+resilience4j.circuitbreaker.instances.biller.automatic-transition-from-open-to-half-open-enabled=true
+
+# Resilience4j Timeout - Core Bank
+resilience4j.timelimiter.instances.core-bank.timeout-duration=5s

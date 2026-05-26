@@ -3,6 +3,7 @@ package com.collage.payment_gateway.controller;
 import com.collage.payment_gateway.constant.ApiConstant;
 import com.collage.payment_gateway.util.JwtUtil;
 import com.nimbusds.jose.JOSEException;
+import io.swagger.v3.oas.annotations.Parameter;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -24,8 +25,8 @@ public class AuthController {
 
     @PostMapping("/token")
     public ResponseEntity<?> generateToken(
-            @RequestParam String username,
-            @RequestParam String password
+            @Parameter(example = "admin") @RequestParam String username,
+            @Parameter(example = "R@h4sia!") @RequestParam String password
     ) throws JOSEException {
         if (!ApiConstant.AuthConstant.USERNAME.equals(username) || !ApiConstant.AuthConstant.PASSWORD.equals(password)) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)

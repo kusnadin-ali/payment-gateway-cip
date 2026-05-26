@@ -57,3 +57,48 @@ databaseChangeLog:
               - column:
                   name: updated_at
                   type: TIMESTAMP
+
+  - changeSet:
+      id: CREATE_TYPE_CHANNEL_TYPE
+      author: kusnadin.ali.12@gmail.com
+      changes:
+        - sql:
+            sql: >-
+              DO $$ BEGIN
+                CREATE TYPE channel_type AS ENUM ('MOBILE_BANKING', 'INTERNET_BANKING', 'ATM');
+              EXCEPTION WHEN duplicate_object THEN NULL;
+              END $$;
+
+  - changeSet:
+      id: CREATE_SEQUENCE_TRANSACTION_SEQ
+      author: kusnadin.ali.12@gmail.com
+      changes:
+        - sql:
+            sql: "CREATE SEQUENCE IF NOT EXISTS transaction_seq START WITH 1 INCREMENT BY 1;"
+
+  - changeSet:
+      id: ALTER_CHANNEL_COLUMN_TO_ENUM_TYPE
+      author: kusnadin.ali.12@gmail.com
+      preConditions:
+        onFail: MARK_RAN
+        sqlCheck:
+          expectedResult: "0"
+          sql: "SELECT COUNT(*) FROM information_schema.columns WHERE table_name='transactions' AND column_name='channel' AND udt_name='channel_type'"
+      changes:
+        - sql:
+            sql: "ALTER TABLE transactions ALTER COLUMN channel TYPE channel_type USING channel::channel_type;"
+
+  - changeSet:
+      id: ALTER_ID_COLUMN_TO_VARCHAR
+      author: kusnadin.ali.12@gmail.com
+      preConditions:
+        onFail: MARK_RAN
+        sqlCheck:
+          expectedResult: "0"
+          sql: "SELECT COUNT(*) FROM information_schema.columns WHERE table_name='transactions' AND column_name='id' AND data_type='character varying'"
+      changes:
+        - sql:
+            sql: >-
+              ALTER TABLE transactions DROP CONSTRAINT transactions_pkey;
+              ALTER TABLE transactions ALTER COLUMN id TYPE VARCHAR(50) USING id::text;
+              ALTER TABLE transactions ADD CONSTRAINT transactions_pkey PRIMARY KEY (id);
