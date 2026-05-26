@@ -10,6 +10,7 @@ import com.collage.payment_gateway.model.Transaction;
 import com.collage.payment_gateway.repository.TransactionRepository;
 import com.collage.payment_gateway.service.payment.PaymentServiceImpl;
 import com.collage.payment_gateway.util.ResponseUtil;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -17,6 +18,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.kafka.core.KafkaTemplate;
 
 import java.math.BigDecimal;
 import java.util.Optional;
@@ -40,6 +42,12 @@ public class PaymentServiceImplTest {
     @Mock
     private BillerAggregatorClient billerAggregatorClient;
 
+    @Mock
+    private KafkaTemplate<String, String> kafkaTemplate;
+
+    @Mock
+    private ObjectMapper objectMapper;
+
     @InjectMocks
     private PaymentServiceImpl paymentService;
 
@@ -57,7 +65,7 @@ public class PaymentServiceImplTest {
     }
 
     @Test
-    void processPayment_success() {
+    void processPayment_success() throws Exception {
         when(transactionRepository.findByOrderId("INV-001")).thenReturn(Optional.empty());
         when(jdbcTemplate.queryForObject(anyString(), eq(Long.class))).thenReturn(1L);
         when(transactionRepository.save(any(Transaction.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -72,6 +80,9 @@ public class PaymentServiceImplTest {
         billerResponse.setBillerReference("BILLER987654321");
         when(billerAggregatorClient.pay(any(BillerRequest.class))).thenReturn(billerResponse);
 
+        String expectedPayload = "{\"transactionId\":\"TX1\",\"status\":\"SUCCESS\"}";
+        when(objectMapper.writeValueAsString(any(CommonResponseDTO.class))).thenReturn(expectedPayload);
+
         ResponseUtil<CommonResponseDTO> result = paymentService.processPayment(validRequest);
 
         assertThat(result).isNotNull();
@@ -81,6 +92,7 @@ public class PaymentServiceImplTest {
         assertThat(result.getData().getCorebankReference()).isEqualTo("CB123456789");
         assertThat(result.getData().getBillerReference()).isEqualTo("BILLER987654321");
         verify(transactionRepository, times(3)).save(any(Transaction.class));
+        verify(kafkaTemplate).send(eq("payment-process"), anyString(), eq(expectedPayload));
     }
 
     @Test
@@ -98,6 +110,7 @@ public class PaymentServiceImplTest {
         assertThat(result.isSuccess()).isFalse();
         assertThat(result.getMessage()).contains("Duplicate orderId");
         verify(transactionRepository, never()).save(any());
+        verify(kafkaTemplate, never()).send(anyString(), anyString(), anyString());
     }
 
     @Test
@@ -117,6 +130,7 @@ public class PaymentServiceImplTest {
         assertThat(result.isSuccess()).isTrue();
         assertThat(result.getData().getStatus()).isEqualTo("FAILED");
         assertThat(result.getData().getMessage()).contains("circuit breaker");
+        verify(kafkaTemplate, never()).send(anyString(), anyString(), anyString());
     }
 
     @Test
@@ -136,6 +150,7 @@ public class PaymentServiceImplTest {
         assertThat(result.isSuccess()).isTrue();
         assertThat(result.getData().getStatus()).isEqualTo("FAILED");
         assertThat(result.getData().getMessage()).contains("Insufficient balance");
+        verify(kafkaTemplate, never()).send(anyString(), anyString(), anyString());
     }
 
     @Test
@@ -160,6 +175,7 @@ public class PaymentServiceImplTest {
         assertThat(result.isSuccess()).isTrue();
         assertThat(result.getData().getStatus()).isEqualTo("FAILED");
         assertThat(result.getData().getMessage()).contains("Biller Aggregator circuit breaker is open");
+        verify(kafkaTemplate, never()).send(anyString(), anyString(), anyString());
     }
 
     @Test

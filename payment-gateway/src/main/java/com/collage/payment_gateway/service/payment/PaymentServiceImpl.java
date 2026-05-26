@@ -10,10 +10,13 @@ import com.collage.payment_gateway.enums.TransactionStatus;
 import com.collage.payment_gateway.model.Transaction;
 import com.collage.payment_gateway.repository.TransactionRepository;
 import com.collage.payment_gateway.util.ResponseUtil;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
 
 import java.util.Optional;
@@ -23,10 +26,14 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class PaymentServiceImpl implements PaymentService {
 
+    private static final String KAFKA_TOPIC_PAYMENT_PROCESS = "payment-process";
+
     private final TransactionRepository transactionRepository;
     private final JdbcTemplate jdbcTemplate;
     private final CoreBankClient coreBankClient;
     private final BillerAggregatorClient billerAggregatorClient;
+    private final KafkaTemplate<String, String> kafkaTemplate;
+    private final ObjectMapper objectMapper;
 
     @Override
     public ResponseUtil<CommonResponseDTO> processPayment(PaymentRequest paymentRequest) {
@@ -80,7 +87,13 @@ public class PaymentServiceImpl implements PaymentService {
             return ResponseUtil.success(response);
         }
 
-        //kirim response ke kafka
+        try {
+            String payload = objectMapper.writeValueAsString(response);
+            kafkaTemplate.send(KAFKA_TOPIC_PAYMENT_PROCESS, response.getTransactionId(), payload);
+            log.info("Published payment success event to Kafka topic={} for id={}", KAFKA_TOPIC_PAYMENT_PROCESS, id);
+        } catch (JsonProcessingException e) {
+            log.error("Failed to serialize payment response for Kafka, id={}", id, e);
+        }
 
         return ResponseUtil.success(response);
     }
