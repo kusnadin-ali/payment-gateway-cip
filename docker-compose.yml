@@ -1,0 +1,108 @@
+version: '3.8'
+
+networks:
+  collega-network:
+    driver: bridge
+
+services:
+
+  # ─────────────────────────────────────────
+  # Infrastructure
+  # ─────────────────────────────────────────
+
+  postgres:
+    image: postgres:15-alpine
+    container_name: pg-payment-gateway
+    environment:
+      POSTGRES_DB: db-payment-gateway
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: inipass
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - collega-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  kafka:
+    image: confluentinc/cp-kafka:7.4.0
+    container_name: kafka-payment-gateway
+    ports:
+      - "9092:9092"
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: 'broker,controller'
+      # PLAINTEXT = internal (container-to-container), PLAINTEXT_HOST = external (host machine)
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: 'CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT'
+      KAFKA_LISTENERS: 'PLAINTEXT://0.0.0.0:29092,PLAINTEXT_HOST://0.0.0.0:9092,CONTROLLER://0.0.0.0:29093'
+      KAFKA_ADVERTISED_LISTENERS: 'PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092'
+      KAFKA_INTER_BROKER_LISTENER_NAME: 'PLAINTEXT'
+      KAFKA_CONTROLLER_LISTENER_NAMES: 'CONTROLLER'
+      KAFKA_CONTROLLER_QUORUM_VOTERS: '1@kafka:29093'
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_LOG_DIRS: '/tmp/kraft-combined-logs'
+      CLUSTER_ID: 'MkU3OEVBNTcwNTJENDM2Qk'
+    networks:
+      - collega-network
+
+  # ─────────────────────────────────────────
+  # Application Services
+  # ─────────────────────────────────────────
+
+  core-banking:
+    build:
+      context: ./core-banking
+      dockerfile: Dockerfile
+    container_name: core-banking
+    ports:
+      - "8081:8081"
+    networks:
+      - collega-network
+
+  biller-aggregator:
+    build:
+      context: ./biller-aggregator
+      dockerfile: Dockerfile
+    container_name: biller-aggregator
+    ports:
+      - "8082:8082"
+    networks:
+      - collega-network
+
+  payment-gateway:
+    build:
+      context: ./payment-gateway
+      dockerfile: Dockerfile
+    container_name: payment-gateway
+    ports:
+      - "8080:8080"
+    environment:
+      # Override localhost references to use Docker container names
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/db-payment-gateway
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: inipass
+      COREBANK_BASE_URL: http://core-banking:8081
+      BILLER_BASE_URL: http://biller-aggregator:8082
+      SPRING_KAFKA_BOOTSTRAPSERVERS: kafka:29092
+    depends_on:
+      postgres:
+        condition: service_healthy
+      core-banking:
+        condition: service_started
+      biller-aggregator:
+        condition: service_started
+      kafka:
+        condition: service_started
+    networks:
+      - collega-network
+
+volumes:
+  pgdata:
