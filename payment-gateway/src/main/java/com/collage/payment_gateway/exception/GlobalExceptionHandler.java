@@ -1,7 +1,7 @@
 package com.collage.payment_gateway.exception;
 
+import com.collage.payment_gateway.util.ResponseUtil;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -13,18 +13,16 @@ import java.util.Map;
 public class GlobalExceptionHandler {
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<Map<String, Object>> handleValidationException(MethodArgumentNotValidException ex) {
+    public ResponseUtil<Map<String, String>> handleValidationException(MethodArgumentNotValidException ex) {
         Map<String, String> fieldErrors = new HashMap<>();
-
         ex.getBindingResult().getFieldErrors().forEach(error ->
                 fieldErrors.put(error.getField(), error.getDefaultMessage())
         );
+        return ResponseUtil.error("Validation failed", fieldErrors, HttpStatus.BAD_REQUEST);
+    }
 
-        Map<String, Object> response = new HashMap<>();
-        response.put("status", HttpStatus.BAD_REQUEST.value());
-        response.put("message", "Validation failed");
-        response.put("errors", fieldErrors);
-
-        return ResponseEntity.badRequest().body(response);
+    @ExceptionHandler(Exception.class)
+    public ResponseUtil<Void> handleGenericException(Exception ex) {
+        return ResponseUtil.error("Internal server error: " + ex.getMessage());
     }
 }
